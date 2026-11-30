@@ -66,7 +66,9 @@ class SimulatedMercadoPagoIT {
     String transaccionId = checkoutUrl.substring(checkoutUrl.lastIndexOf('/') + 1);
 
     mvc.perform(get("/api/v1/simulador/mercado-pago/checkout/{id}", transaccionId)).andExpect(status().isOk())
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Aprobar pago")));
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Aprobar pago")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Garantía del préstamo")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("S/ 50.00")));
     mvc.perform(post("/api/v1/simulador/mercado-pago/checkout/{id}", transaccionId).param("resultado", "aprobado").accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk()).andExpect(jsonPath("$.resultado").value("APROBADO"))
         .andExpect(jsonPath("$.estado_webhook").value("PROCESADA")).andExpect(jsonPath("$.estado_transaccion").value("CONFIRMADA"));
@@ -85,5 +87,17 @@ class SimulatedMercadoPagoIT {
     mvc.perform(post("/api/v1/simulador/mercado-pago/checkout/{id}", id).param("resultado", "rechazado").accept(MediaType.TEXT_HTML))
         .andExpect(status().isSeeOther()).andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("http://localhost:3000/payments/return?result=failure&payment_id=")));
     assertTrue(outbox.findAll().stream().anyMatch(e -> e.getEventType().equals("PagoRechazado")));
+  }
+
+  /** El navegador envía el formulario con el origen del gateway, que no está en CORS_ORIGINS: no debe responder 403. */
+  @Test void elFormularioDelSimuladorFuncionaDesdeElGateway() throws Exception {
+    String body = mvc.perform(post("/api/v1/pagos").header("Authorization", "Bearer prestatario").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"prestamo_id\":\"" + prestamo + "\",\"tipo\":\"PAGO_TARIFA\",\"monto\":40.00,\"medio_pago_seleccionado\":\"MERCADO_PAGO\",\"clave_idempotencia\":\"p-sim-2\"}"))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    String id = json.readTree(body).get("id").asString();
+    mvc.perform(post("/api/v1/simulador/mercado-pago/checkout/{id}", id).header("Origin", "https://gateway.lendup.example")
+            .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("resultado", "aprobado").accept(MediaType.TEXT_HTML))
+        .andExpect(status().isSeeOther()).andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("http://localhost:3000/payments/return?result=success&payment_id=")));
+    assertEquals("CONFIRMADA", transacciones.findById(UUID.fromString(id)).orElseThrow().toDomain().estado().name());
   }
 }
