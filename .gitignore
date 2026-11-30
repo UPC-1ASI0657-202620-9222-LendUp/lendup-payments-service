@@ -1,9 +1,6 @@
 target/
 .idea/
-.vscode/
 *.iml
-.env
-.env.*
 !.env.example
 .secrets/
 firebase-service-account*.json
@@ -14,3 +11,5 @@ google-application-credentials*.json
 .maven-home/
 *.log
 hs_err_pid*
+config.bat
+node_modules
