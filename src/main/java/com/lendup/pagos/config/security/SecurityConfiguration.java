@@ -18,6 +18,7 @@ public class SecurityConfiguration {
   private static final String[] SWAGGER_PATHS = {"/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**"};
   public static final String WEBHOOK_PATH = "/api/v1/webhooks/mercado-pago";
   public static final String SIMULATOR_PATH = "/api/v1/simulador/mercado-pago/**";
+  static final String SIMULATOR_PREFIX = "/api/v1/simulador/mercado-pago/";
 
   @Bean
   SecurityFilterChain security(
@@ -32,7 +33,10 @@ public class SecurityConfiguration {
         .logout(AbstractHttpConfigurer::disable)
         .requestCache(AbstractHttpConfigurer::disable)
         .csrf(AbstractHttpConfigurer::disable)
-        .cors(cors -> cors.configurationSource(request -> corsConfiguration(origins)))
+        // La página del simulador envía su formulario con el origen del gateway, que no es una web cliente:
+        // sin configuración CORS ese POST no se rechaza (la ruta solo existe en modo simulado).
+        .cors(cors -> cors.configurationSource(request -> request.getRequestURI().startsWith(SIMULATOR_PREFIX)
+            ? null : corsConfiguration(origins)))
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .exceptionHandling(errors -> errors
             .authenticationEntryPoint((request, response, exception) -> writeError(response, 401,
